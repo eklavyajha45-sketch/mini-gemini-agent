@@ -61,3 +61,54 @@ class PromptTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ReadOnlyTests(unittest.TestCase):
+    def setUp(self):
+        agent.AUTO_APPROVE = True
+        agent.READ_ONLY = True
+
+    def tearDown(self):
+        agent.READ_ONLY = False
+
+    def test_read_only_blocks_write(self):
+        self.assertTrue(
+            agent.write_file("ro.txt", "x").startswith("Refused")
+        )
+
+    def test_read_only_blocks_append(self):
+        self.assertTrue(
+            agent.append_file("ro.txt", "x").startswith("Refused")
+        )
+
+    def test_read_only_blocks_remember(self):
+        self.assertTrue(agent.remember("nope").startswith("Refused"))
+
+    def test_read_only_blocks_command(self):
+        self.assertTrue(agent.run_command("echo hi").startswith("Refused"))
+
+
+class FetchSafetyTests(unittest.TestCase):
+    def test_fetch_refuses_localhost(self):
+        self.assertTrue(
+            agent.fetch_url("http://localhost:8000/").startswith("Refused")
+        )
+
+    def test_fetch_refuses_private_ip(self):
+        self.assertTrue(
+            agent.fetch_url("http://10.0.0.5/").startswith("Refused")
+        )
+
+    def test_fetch_refuses_metadata_ip(self):
+        self.assertTrue(
+            agent.fetch_url("http://169.254.169.254/").startswith("Refused")
+        )
+
+
+class CommandTests(unittest.TestCase):
+    def setUp(self):
+        agent.AUTO_APPROVE = True
+        agent.READ_ONLY = False
+
+    def test_empty_command_refused(self):
+        self.assertTrue(agent.run_command("   ").startswith("Refused"))
