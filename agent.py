@@ -25,11 +25,13 @@ from __future__ import annotations
 import argparse
 import datetime
 import html
+import ipaddress
 import os
 import re
 import shlex
 import subprocess
 import sys
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -40,6 +42,8 @@ INSTRUCTIONS_FILE = BASE_DIR / "GEMINI_INSTRUCTIONS.txt"
 DEFAULT_MODEL = os.environ.get("GEMINI_MODEL", "gemini-4-hydrogen")
 
 AUTO_APPROVE = False  # set by --yes
+READ_ONLY = False  # set by --read-only
+__version__ = "0.2.0"
 
 
 # --------------------------------------------------------------------------
@@ -63,6 +67,16 @@ def _confirm(action: str) -> bool:
     except EOFError:
         return False
     return answer in {"y", "yes"}
+
+
+def _read_only_block(action: str) -> str | None:
+    """Return a refusal message in read-only mode, else None."""
+    if READ_ONLY:
+        return (
+            f"Refused: Mini is running in read-only mode, so it cannot {action}. "
+            "Restart without --read-only if you want changes made."
+        )
+    return None
 
 
 # --------------------------------------------------------------------------
@@ -94,6 +108,9 @@ def write_file(path: str, content: str) -> str:
 
     Asks the user for approval first unless the agent was started with --yes.
     """
+    blocked = _read_only_block("write files")
+    if blocked:
+        return blocked
     target = _safe_path(path)
     if not _confirm(f"write file '{path}' ({len(content)} characters)"):
         return "The user declined the file write. Do not retry it; ask what to change."
@@ -104,6 +121,9 @@ def write_file(path: str, content: str) -> str:
 
 def append_file(path: str, content: str) -> str:
     """Append text to a file in the agent workspace (asks for approval first)."""
+    blocked = _read_only_block("append to files")
+    if blocked:
+        return blocked
     target = _safe_path(path)
     if not _confirm(f"append to file '{path}'"):
         return "The user declined the file append. Do not retry it; ask what to change."
@@ -115,6 +135,9 @@ def append_file(path: str, content: str) -> str:
 
 def remember(fact: str) -> str:
     """Save a durable fact/preference/decision to long-term memory."""
+    blocked = _read_only_block("save to memory")
+    if blocked:
+        return blocked
     WORKSPACE.mkdir(parents=True, exist_ok=True)
     stamp = datetime.datetime.now().strftime("%Y-%m-%d")
     with MEMORY_FILE.open("a", encoding="utf-8") as handle:
@@ -138,6 +161,22 @@ def fetch_url(url: str) -> str:
     """Fetch a public web page and return its readable text (max ~12000 chars)."""
     if not url.startswith(("http://", "https://")):
         return "Refused: only http/https URLs can be fetched."
+    host = (urllib.parse.urlparse(url).hostname or "").lower()
+    if host in {"localhost", ""} or host.endswith(".local"):
+        return "Refused: local addresses cannot be fetched."
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        address = None
+    if address is not None and (
+        address.is_private
+        or address.is_loopback
+        or address.is_link_local
+        or address.is_reserved
+        or address.is_multicast
+        or address.is_unspecified
+    ):
+        return "Refused: private or reserved addresses cannot be fetched."
     request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 MiniAgent"})
     try:
         with urllib.request.urlopen(request, timeout=20) as response:
@@ -157,6 +196,11 @@ def run_command(command: str) -> str:
     tool version. Never use it to delete files or install software without
     The user explicitly asking for that exact action.
     """
+    blocked = _read_only_block("run commands")
+    if blocked:
+        return blocked
+    if not command.strip():
+        return "Refused: empty command."
     if not _confirm(f"run command: {command}"):
         return "The user declined the command. Do not retry it; ask what to change."
     try:
@@ -202,6 +246,12 @@ def load_system_prompt() -> str:
         "the user shares, and verify results before reporting a task done.\n"
         "\n## Long-term memory so far\n"
         + memory
+        + (
+            "\n\n## Mode\nRead-only mode is ON: you cannot write files, "
+            "save memory, or run commands. Read, fetch, and answer only."
+            if READ_ONLY
+            else ""
+        )
     )
 
 
@@ -233,7 +283,7 @@ def build_chat(model: str):
 
 def self_test() -> int:
     """Offline checks: sandbox, memory, file tools. No API key needed."""
-    global AUTO_APPROVE
+    global AUTO_APPROVE, READ_ONLY
     AUTO_APPROVE = True
     checks = []
 
@@ -256,6 +306,24 @@ def self_test() -> int:
     check("datetime tool", len(current_datetime()) > 10)
     check("fetch refuses non-http", fetch_url("file:///etc/passwd").startswith("Refused"))
     check("system prompt loads", "Mini" in load_system_prompt())
+    check(
+        "fetch refuses localhost",
+        fetch_url("http://localhost:8000/").startswith("Refused"),
+    )
+    check(
+        "fetch refuses private IP",
+        fetch_url("http://192.168.1.1/").startswith("Refused"),
+    )
+    READ_ONLY = True
+    check(
+        "read-only blocks writes",
+        write_file("selftest/ro.txt", "x").startswith("Refused"),
+    )
+    check(
+        "read-only blocks commands",
+        run_command("echo hi").startswith("Refused"),
+    )
+    READ_ONLY = False
 
     failed = [name for name, ok in checks if not ok]
     print(f"\n{len(checks) - len(failed)}/{len(checks)} checks passed.")
@@ -263,20 +331,30 @@ def self_test() -> int:
 
 
 def main() -> int:
-    global AUTO_APPROVE
+    global AUTO_APPROVE, READ_ONLY
     parser = argparse.ArgumentParser(description="Mini - a Gemini-powered personal agent")
     parser.add_argument("task", nargs="*", help="One-shot task. Omit for interactive chat.")
     parser.add_argument("--model", default=DEFAULT_MODEL, help=f"Gemini model (default {DEFAULT_MODEL})")
     parser.add_argument("--yes", action="store_true", help="Auto-approve file writes and commands")
     parser.add_argument("--self-test", action="store_true", help="Run offline tool checks and exit")
+    parser.add_argument(
+        "--read-only",
+        action="store_true",
+        help="Disable file writes, memory saves, and commands",
+    )
+    parser.add_argument(
+        "--version", action="version", version=f"Mini {__version__}"
+    )
     args = parser.parse_args()
 
     AUTO_APPROVE = args.yes
+    READ_ONLY = args.read_only
     if args.self_test:
         return self_test()
 
     chat = build_chat(args.model)
-    print(f"Mini is ready (model: {args.model}). Workspace: {WORKSPACE}")
+    mode = "read-only" if READ_ONLY else "read/write with approval"
+    print(f"Mini {__version__} is ready (model: {args.model}, mode: {mode}). Workspace: {WORKSPACE}")
 
     if args.task:
         response = chat.send_message(" ".join(args.task))

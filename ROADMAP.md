@@ -4,18 +4,20 @@ Mini's goal: a personal AI agent anyone can run on modest hardware
 with a free-tier API key — safe by default, small enough to read in
 one sitting.
 
-## Now (v0.1.x)
+## Done (v0.2.0)
 - [x] Sandboxed file tools, memory, web fetch, approval-gated commands
 - [x] Offline self-test, unit tests, CI
-- [ ] Example tasks gallery in the README
+- [x] Example tasks gallery in the README (`EXAMPLES.md`)
 - [ ] Clearer first-run setup messages on Windows/macOS/Linux
+- [x] Read-only mode (`--read-only`) that disables writes,
+      memory saves, and commands entirely
+- [x] Fetch safety: localhost and private/reserved IPs refused
+- [x] More unit tests around sandbox, fetch safety, and read-only
+      mode (18 unit tests, 12 self-test checks)
 
-## Next (v0.2)
-- [ ] Session history export (Markdown)
-- [ ] Optional read-only mode (`--read-only`) that disables writes
-      and commands entirely
+## Next (v0.3)
 - [ ] Config file for model, workspace path, and instruction file
-- [ ] More unit tests around sandbox and fetch limits
+- [ ] Session history export (Markdown)
 
 ## Later
 - [ ] Plugin tools loaded from a local `tools/` folder

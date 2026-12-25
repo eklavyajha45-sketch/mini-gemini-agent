@@ -1,5 +1,8 @@
 # Mini — Gemini Personal Agent
 
+[![CI](https://github.com/eklavyajha45-sketch/mini-gemini-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/eklavyajha45-sketch/mini-gemini-agent/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
 Mini is a small, tool-using personal AI agent powered by the Gemini API,
 built and maintained by **Eklavya Jha**.
 
@@ -15,7 +18,12 @@ sessions, read web pages, and run local commands with your approval.
 - **Web fetch** — reads public web pages as plain text (http/https only).
 - **Approval-gated commands** — local commands and file writes ask
   `Allow? [y/N]` first, unless you start Mini with `--yes`.
-- **Offline self-test** — verify the tools without an API key.
+- **Offline self-test** — verify the tools without an API key
+  (12 checks, no network, no key).
+- **Read-only mode** — `--read-only` disables file writes, memory
+  saves, and commands entirely, for safe look-around sessions.
+- **Fetch safety** — web fetch refuses localhost, private, and
+  reserved IP addresses, not just non-http URLs.
 
 ## Setup
 
@@ -43,6 +51,18 @@ sessions, read web pages, and run local commands with your approval.
    py agent.py "Research 5 design ideas and save them to ideas.md"
    ```
 
+## Example tasks
+
+```bat
+py agent.py "Research 5 vintage basketball design ideas and save them to ideas.md"
+py agent.py "Read notes.md and turn it into a clean summary in summary.md"
+py agent.py --read-only "Fetch https://example.com and summarise it. Do not save anything."
+py agent.py --version
+```
+
+More copy-paste examples for students and independent creators are in
+[EXAMPLES.md](EXAMPLES.md).
+
 ## Configuration
 
 - Default model can be changed with `--model` or the `GEMINI_MODEL`
@@ -56,6 +76,8 @@ sessions, read web pages, and run local commands with your approval.
 
 - File access is sandboxed to the workspace folder.
 - Commands run without a shell and only after approval.
+- `--read-only` turns off writes, memory saves, and commands.
+- Web fetch refuses localhost and private/reserved addresses.
 - Your API key is read from the environment, never stored in code.
 
 ## License

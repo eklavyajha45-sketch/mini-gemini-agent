@@ -15,7 +15,11 @@ reports are taken seriously.
   `GEMINI_API_KEY` / `GOOGLE_API_KEY` and is never stored in code or
   in the workspace.
 - **Web fetch limits:** only `http://` / `https://` URLs, with response
-  size and timeout limits.
+  size and timeout limits. Localhost, `.local`, and private, loopback,
+  link-local, reserved, multicast, and unspecified IP addresses are
+  refused, including cloud metadata addresses.
+- **Read-only mode:** `--read-only` disables file writes, memory
+  saves, and commands for the whole session.
 
 ## Reporting a vulnerability
 
