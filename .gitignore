@@ -2,3 +2,4 @@ agent_workspace/
 .env
 __pycache__/
 *.pyc
+application-notes.md
